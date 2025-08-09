@@ -1,25 +1,260 @@
+
+
 <!DOCTYPE html>
 <html>
-
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width">
-  <title>repl.it</title>
-  <link href="style.css" rel="stylesheet" type="text/css" />
+    
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catcher Game</title>
+    <style>
+        
+        body {
+            display: flex;
 
-  <!-- p5play -->
-  <!-- Latest p5.js -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.8.0/p5.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.8.0/addons/p5.sound.min.js"></script>
+            
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #091c3b;
+            font-family: sans-serif;
+            color: #f7f1df;
+        }
 
-   <!-- updated to local files  -->
-  <script src="planck.min.js"></script>
-  <script src="p5play.js"></script>
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            background-color: #091c3b;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
 
+        canvas {
+            display: block;
+            border: 2px solid #f7f1df;
+            border-radius: 10px;
+            background-color: #091c3b;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+        }
+
+        #buttons-container {
+            display: flex;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        button {
+            background-color: #660112;
+            color: #f7f1df;
+            border: none;
+            padding: 12px 25px;
+            font-size: 1.1em;
+            font-weight: bold;
+
+            
+            border-radius: 8px;
+            cursor:pointer;
+            transition:background-color 0.3s ease, transform 0.2s ease, box-shadow 0.3s ease;
+            box-shadow: 0 4px 8px rgba(0,0,0, 0.3);
+        }
+
+        button:hover {
+            background-color: #8c021c;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0,0,0, 0.4);
+        }
+
+        button:active {
+             transform: translateY(0);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        
+        #message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(9, 28, 59, 0.9);
+            border: 2px solid #f7f1df;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            font-size: 1.8em;
+            color: #f7f1df;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.7);
+            z-index: 100;
+            display: none;
+            max-width: 80%;
+            line-height: 1.4;
+        }
+
+        
+        @media (max-width: 600px) {
+            #buttons-container {
+                flex-direction: column;
+            }
+            button {
+                width: 100%;
+            }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.8.0/p5.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.8.0/addons/p5.sound.min.js"></script>
+    <script src="planck.min.js"></script>
+    <script src="p5play.js"></script>
 </head>
 
+
+
+
+
+    
 <body>
-  <script src="script.js"></script>
+    <div id="game-container">
+        <div id="buttons-container">
+            <button id="startButton">Start</button>
+            <button id="pauseButton">Pause</button>
+            <button id="resetButton">Reset</button>
+        </div>
+        <div id="message-box"></div>
+    </div>
+    <script>
+        let catcher, fallingObject;
+        let score = 0;
+        let gameState = 'home';
+        const gameOverScoreThreshold = -5;
+        let messageBox;
+
+        function setup() {
+            const canvas = createCanvas(800, 800);
+            canvas.parent('game-container');
+            textAlign(CENTER);
+
+            messageBox = document.getElementById('message-box');
+
+            document.getElementById('startButton').addEventListener('click', startGame);
+            document.getElementById('pauseButton').addEventListener('click', pauseGame);
+            document.getElementById('resetButton').addEventListener('click', resetGame);
+
+            initializeGameElements();
+            displayMessage('COLLECTION GAME<br><br>Press Start to Play!');
+        }
+
+        function initializeGameElements() {
+            if (catcher) catcher.remove();
+            if (fallingObject) fallingObject.remove();
+
+            catcher = new Sprite(width / 2, 620, 180, 20, 'k');
+            catcher.color = color("#f7f1df");
+            catcher.collider = 'kinematic';
+
+            fallingObject = new Sprite(random(width), 0, 20);
+            fallingObject.color = color("#f7f1df");
+            fallingObject.vel.y = 0;
+            fallingObject.collider = 'dynamic';
+        }
+
+        function draw() {
+            background("#091c3b");
+
+            fill("#f7f1df");
+            stroke("#f7f1df");
+            textSize(18);
+            strokeWeight(0);
+            text("Move the \ncatcher with the \nleft and right \narrow keys to \ncatch the falling \nobjects.",
+                 width - 140, 30);
+
+            fill("#f7f1df");
+            textSize(40);
+            text("Score: " + score, 120, 50);
+
+            if (gameState === 'playing') {
+                messageBox.style.display = 'none';
+
+                if (fallingObject.y >= height - fallingObject.radius / 2) {
+                    resetFallingObject();
+                    score--;
+                    if (score <= gameOverScoreThreshold) {
+                        setGameOver();
+                    }
+                }
+
+                if (kb.pressing("left")) {
+                    catcher.vel.x = -5;
+                } else if (kb.pressing("right")) {
+                    catcher.vel.x = 5;
+                } else {
+                    catcher.vel.x = 0;
+                }
+
+                if (catcher.x < 50) {
+                    catcher.x = 50;
+                } else if (catcher.x > width - 50) {
+                    catcher.x = width - 50;
+                }
+
+                if (fallingObject.collides(catcher)) {
+                    resetFallingObject();
+                    score++;
+                }
+            } else if (gameState === 'home') {
+                catcher.vel.x = 0;
+                fallingObject.vel.y = 0;
+                displayMessage('COLLECTION GAME<br><br>Press Start to Play!');
+            } else if (gameState === 'paused' || gameState === 'gameover') {
+                catcher.vel.x = 0;
+                fallingObject.vel.y = 0;
+            }
+        }
+
+        function resetFallingObject() {
+            fallingObject.y = 0;
+            fallingObject.x = random(width);
+            fallingObject.vel.y = random(3, 7);
+        }
+
+        function startGame() {
+            if (gameState === 'home' || gameState === 'paused') {
+                gameState = 'playing';
+                messageBox.style.display = 'none';
+                resetFallingObject();
+            }
+        }
+
+        function pauseGame() {
+            if (gameState === 'playing') {
+                gameState = 'paused';
+                displayMessage('Game Paused');
+            } else if (gameState === 'paused') {
+                startGame();
+            }
+        }
+
+        function resetGame() {
+            gameState = 'home';
+            score = 0;
+            initializeGameElements();
+            displayMessage('COLLECTION GAME<br><br>Press Start to Play!');
+        }
+
+        function setGameOver() {
+            gameState = 'gameover';
+            displayMessage(`Game Over! Final Score: ${score}<br>Press Reset to Play Again`);
+        }
+
+        function displayMessage(message) {
+            messageBox.innerHTML = message;
+            messageBox.style.display = 'block';
+        }
+    </script>
 </body>
 
+
+    
 </html>
